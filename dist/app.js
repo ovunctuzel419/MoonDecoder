@@ -115,6 +115,13 @@ async function startCamera() {
   placeholder.textContent = 'Opening camera…';
   placeholder.classList.remove('hidden');
   status.textContent = 'Allow camera access when prompted.';
+  const fallbackTimer = setTimeout(() => {
+    if (currentRequest !== requestId || video.classList.contains('ready')) return;
+    placeholder.textContent = 'Tap below to open the camera';
+    status.textContent = 'The automatic camera request is taking too long.';
+    retryButton.textContent = 'Open camera';
+    retryButton.hidden = false;
+  }, 3500);
   try {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('Camera access requires HTTPS and a supported browser.');
@@ -130,6 +137,7 @@ async function startCamera() {
     stream = nextStream;
     video.srcObject = stream;
     await video.play();
+    clearTimeout(fallbackTimer);
     video.classList.add('ready');
     placeholder.classList.add('hidden');
     scanButton.disabled = false;
@@ -145,6 +153,7 @@ async function startCamera() {
       }
     });
   } catch (error) {
+    clearTimeout(fallbackTimer);
     if (currentRequest !== requestId) return;
     stopCamera();
     const messages = {
@@ -162,9 +171,24 @@ async function startCamera() {
 fewerButton.addEventListener('click', () => { slotCount = Math.max(3, slotCount - 1); updateSlots(); });
 moreButton.addEventListener('click', () => { slotCount = Math.min(50, slotCount + 1); updateSlots(); });
 scanButton.addEventListener('click', scanLine);
-retryButton.addEventListener('click', startCamera);
+retryButton.addEventListener('click', async () => {
+  if (!stream) return startCamera();
+  try {
+    await video.play();
+    video.classList.add('ready');
+    placeholder.classList.add('hidden');
+    retryButton.hidden = true;
+    scanButton.disabled = false;
+    liveLabel.textContent = 'LIVE';
+    liveLabel.classList.add('on');
+    status.textContent = 'Align one character per box, then scan.';
+  } catch (error) {
+    status.textContent = error.message || 'Could not play the camera feed.';
+  }
+});
 window.addEventListener('pagehide', stopCamera);
 window.addEventListener('pageshow', event => { if (event.persisted) startCamera(); });
-new ResizeObserver(positionSlots).observe(frame);
 updateSlots();
 startCamera();
+if ('ResizeObserver' in window) new ResizeObserver(positionSlots).observe(frame);
+else window.addEventListener('resize', positionSlots);
