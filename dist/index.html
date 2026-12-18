@@ -4,28 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#101018" />
-    <meta name="description" content="A live camera color experiment for Moon Decoder." />
-    <title>Moon Decoder · Camera Lab</title>
+    <meta name="description" content="An experimental camera scanner for alien glyphs." />
+    <title>Moon Decoder · Glyph Scanner</title>
     <link rel="stylesheet" href="./style.css" />
-    <script src="./app.js" defer></script>
+    <link rel="stylesheet" href="./ocr.css" />
+    <script type="module" src="./app.js"></script>
   </head>
   <body>
     <main class="app">
       <header class="topbar">
         <div class="brand"><span class="brand-mark" aria-hidden="true">◈</span><span>MOON<span class="brand-light">DECODER</span></span></div>
-        <span class="lab-tag">CAMERA LAB</span>
+        <span class="lab-tag">GLYPH SCANNER</span>
       </header>
 
       <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow">PHASE 01 / SIGNAL TEST</p>
-        <h1 id="page-title">See the world<br /><em>differently.</em></h1>
-        <p class="description">A live camera test for the alien language scanner. Point your phone at anything and try a color signal.</p>
+        <p class="eyebrow">PHASE 02 / FIRST SCAN</p>
+        <h1 id="page-title">Read the<br /><em>unknown.</em></h1>
+        <p class="description">Aim at one horizontal line of glyphs, then scan a frame to see the closest English letters.</p>
       </section>
 
       <section class="viewer" aria-label="Live camera preview">
         <div class="camera-frame" id="camera-frame">
           <video id="camera" autoplay playsinline muted aria-label="Live camera feed"></video>
           <div class="scanlines" aria-hidden="true"></div>
+          <div class="ocr-guide" aria-hidden="true"><span>ALIGN TEXT ABOVE THIS LINE</span></div>
           <div class="corner top-left" aria-hidden="true"></div><div class="corner top-right" aria-hidden="true"></div>
           <div class="corner bottom-left" aria-hidden="true"></div><div class="corner bottom-right" aria-hidden="true"></div>
           <div class="camera-placeholder" id="placeholder">
@@ -52,7 +54,25 @@
           <button type="button" class="filter" data-filter="xray" aria-pressed="false"><span class="swatch swatch-xray"></span>X-Ray</button>
         </div>
       </section>
-      <footer>LIVE PREVIEW ONLY <span>·</span> VIDEO STAYS ON YOUR DEVICE</footer>
+      <section class="scanner" aria-labelledby="scanner-title">
+        <div class="scanner-heading"><span>PHASE 02 / EXPERIMENTAL OCR</span><h2 id="scanner-title">Read the line</h2></div>
+        <p>Keep one row of glyphs just above the guide, with the whole row in view. Freeze a frame to decode it.</p>
+        <div class="scan-actions">
+          <button type="button" class="button button-primary" id="scan-line" disabled>Scan line</button>
+          <label class="button button-secondary upload-button" for="upload-image">Use an image</label>
+          <input type="file" id="upload-image" accept="image/*" hidden>
+        </div>
+        <div class="scan-settings">
+          <label>Ink <select id="ink-mode"><option value="green">Green contrast</option><option value="dark">Dark ink</option><option value="auto">Both</option></select></label>
+          <label>Spacing <input id="glyph-pitch" type="number" min="15" max="35" step="0.25" value="23.25"></label>
+          <label>Characters <input id="glyph-count" type="number" min="3" max="50" placeholder="Auto"></label>
+          <label>Start shift <input id="start-shift" type="number" min="-20" max="20" value="0"></label>
+          <label>Height shift <input id="height-shift" type="number" min="-20" max="20" value="0"></label>
+        </div>
+        <canvas id="scan-preview" width="851" height="67" aria-label="Captured text line"></canvas>
+        <div class="scan-result"><span>BEST MATCH / EXPERIMENTAL</span><output id="ocr-output">No scan yet.</output><small id="ocr-note">The first matcher may misread tightly packed glyphs.</small></div>
+      </section>
+      <footer>VIDEO STAYS ON YOUR DEVICE</footer>
     </main>
   </body>
 </html>

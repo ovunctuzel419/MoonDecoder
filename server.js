@@ -4,7 +4,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, 'dist');
 const port = Number(process.env.PORT) || 3000;
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.png': 'image/png' };
 
 http.createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -22,5 +22,5 @@ http.createServer((request, response) => {
     response.end(data);
   });
 }).listen(port, '127.0.0.1', () => {
-  console.log(`Camera Lab: http://localhost:${port}`);
+  console.log(`Moon Decoder: http://localhost:${port}`);
 });
