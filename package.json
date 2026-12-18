@@ -1,0 +1,11 @@
+{
+  "name": "moon-decoder-camera-lab",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "pngjs": "^7.0.0"
+  }
+}
