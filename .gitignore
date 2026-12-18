@@ -3,3 +3,6 @@ node_modules/
 camera-lab-site/
 upload-site.cmd
 .openai/
+.deps/
+tmp/
+__pycache__/
