@@ -4,75 +4,40 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#101018" />
-    <meta name="description" content="An experimental camera scanner for alien glyphs." />
-    <title>Moon Decoder · Glyph Scanner</title>
+    <meta name="description" content="Live camera scanner for alien glyphs." />
+    <title>Moon Decoder</title>
     <link rel="stylesheet" href="./style.css" />
-    <link rel="stylesheet" href="./ocr.css" />
     <script type="module" src="./app.js"></script>
   </head>
   <body>
     <main class="app">
       <header class="topbar">
-        <div class="brand"><span class="brand-mark" aria-hidden="true">◈</span><span>MOON<span class="brand-light">DECODER</span></span></div>
-        <span class="lab-tag">GLYPH SCANNER</span>
+        <div class="brand"><span class="brand-mark" aria-hidden="true">◈</span> MOON DECODER</div>
+        <span class="live-label" id="live-label">CONNECTING</span>
       </header>
-
-      <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow">PHASE 02 / FIRST SCAN</p>
-        <h1 id="page-title">Read the<br /><em>unknown.</em></h1>
-        <p class="description">Aim at one horizontal line of glyphs, then scan a frame to see the closest English letters.</p>
-      </section>
-
-      <section class="viewer" aria-label="Live camera preview">
+      <section class="viewer" aria-label="Live camera scanner">
         <div class="camera-frame" id="camera-frame">
           <video id="camera" autoplay playsinline muted aria-label="Live camera feed"></video>
-          <div class="scanlines" aria-hidden="true"></div>
-          <div class="ocr-guide" aria-hidden="true"><span>ALIGN TEXT ABOVE THIS LINE</span></div>
-          <div class="corner top-left" aria-hidden="true"></div><div class="corner top-right" aria-hidden="true"></div>
-          <div class="corner bottom-left" aria-hidden="true"></div><div class="corner bottom-right" aria-hidden="true"></div>
-          <div class="camera-placeholder" id="placeholder">
-            <div class="lens" aria-hidden="true"><span></span></div>
-            <p>Camera is offline</p>
-            <span>Tap start to open a live feed</span>
+          <div class="slot-row" id="slot-row" aria-hidden="true"></div>
+          <div class="camera-placeholder" id="placeholder">Opening camera…</div>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite">Allow camera access when prompted.</p>
+        <button type="button" class="button retry-button" id="retry-camera" hidden>Retry camera</button>
+      </section>
+      <section class="scanner" aria-label="Scanner controls and result">
+        <p class="hint">Fit one line of glyphs inside the boxes. Each box is one character.</p>
+        <div class="controls">
+          <div class="slot-control" aria-label="Number of character boxes">
+            <button type="button" id="fewer-slots" aria-label="Fewer boxes">−</button>
+            <span><strong id="slot-count">34</strong> boxes</span>
+            <button type="button" id="more-slots" aria-label="More boxes">+</button>
           </div>
-          <div class="frame-label"><span class="live-dot" id="live-dot"></span><span id="frame-status">STANDBY</span></div>
-          <div class="frame-mode" id="frame-mode">NORMAL</div>
+          <button type="button" class="button scan-button" id="scan-line" disabled>Scan line</button>
         </div>
-        <p class="status" id="status" role="status" aria-live="polite">Ready to test your camera.</p>
+        <output id="ocr-output" aria-live="polite">Point the camera at a line of glyphs.</output>
+        <p class="note" id="ocr-note"></p>
       </section>
-
-      <section class="controls" aria-label="Camera controls">
-        <div class="primary-controls">
-          <button type="button" class="button button-primary" id="toggle-camera">Start camera</button>
-          <button type="button" class="button button-secondary" id="flip-camera" disabled>Flip camera</button>
-        </div>
-        <div class="filter-heading"><span>COLOR SIGNAL</span><span id="filter-count">01 / 04</span></div>
-        <div class="filters" role="group" aria-label="Color filters">
-          <button type="button" class="filter active" data-filter="normal" aria-pressed="true"><span class="swatch swatch-normal"></span>Normal</button>
-          <button type="button" class="filter" data-filter="neon" aria-pressed="false"><span class="swatch swatch-neon"></span>Neon</button>
-          <button type="button" class="filter" data-filter="thermal" aria-pressed="false"><span class="swatch swatch-thermal"></span>Thermal</button>
-          <button type="button" class="filter" data-filter="xray" aria-pressed="false"><span class="swatch swatch-xray"></span>X-Ray</button>
-        </div>
-      </section>
-      <section class="scanner" aria-labelledby="scanner-title">
-        <div class="scanner-heading"><span>PHASE 02 / EXPERIMENTAL OCR</span><h2 id="scanner-title">Read the line</h2></div>
-        <p>Keep one row of glyphs just above the guide, with the whole row in view. Freeze a frame to decode it.</p>
-        <div class="scan-actions">
-          <button type="button" class="button button-primary" id="scan-line" disabled>Scan line</button>
-          <label class="button button-secondary upload-button" for="upload-image">Use an image</label>
-          <input type="file" id="upload-image" accept="image/*" hidden>
-        </div>
-        <div class="scan-settings">
-          <label>Ink <select id="ink-mode"><option value="green">Green contrast</option><option value="dark">Dark ink</option><option value="auto">Both</option></select></label>
-          <label>Spacing <input id="glyph-pitch" type="number" min="15" max="35" step="0.25" value="23.25"></label>
-          <label>Characters <input id="glyph-count" type="number" min="3" max="50" placeholder="Auto"></label>
-          <label>Start shift <input id="start-shift" type="number" min="-20" max="20" value="0"></label>
-          <label>Height shift <input id="height-shift" type="number" min="-20" max="20" value="0"></label>
-        </div>
-        <canvas id="scan-preview" width="851" height="67" aria-label="Captured text line"></canvas>
-        <div class="scan-result"><span>BEST MATCH / EXPERIMENTAL</span><output id="ocr-output">No scan yet.</output><small id="ocr-note">The first matcher may misread tightly packed glyphs.</small></div>
-      </section>
-      <footer>VIDEO STAYS ON YOUR DEVICE</footer>
+      <canvas id="scan-preview" width="851" height="67" hidden></canvas>
     </main>
   </body>
 </html>
