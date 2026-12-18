@@ -17,7 +17,7 @@ if (ROOT / ".deps").is_dir():
     sys.path.insert(0, str(ROOT / ".deps"))
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 EXPECTED = "UNDERTHEPALEMOONWELIVEANDLOVEASONE"
-MODEL = "facebook/dinov3-vits16-pretrain-lvd1689m"
+MODEL = "timm/vit_small_patch16_dinov3.lvd1689m"
 
 
 def normalized_crop(rgb, *, reference=False):
@@ -28,10 +28,10 @@ def normalized_crop(rgb, *, reference=False):
         distance = np.max(np.abs(pixels - background), axis=2)
         mask = distance > 80
     else:
-        edge = np.concatenate((pixels[:8], pixels[-8:]), axis=0)
+        edge = pixels[:8]
         background = np.median(edge, axis=0, keepdims=True)
         distance = np.max(np.abs(pixels - background), axis=2)
-        mask = distance > max(10, float(np.quantile(distance, 0.65)))
+        mask = distance > 10
     ys, xs = np.nonzero(mask)
     if not len(xs):
         return Image.new("RGB", (224, 224), "white")
@@ -44,14 +44,14 @@ def normalized_crop(rgb, *, reference=False):
     return canvas
 
 
-def load_crops(start, pitch, count):
+def load_crops(start, pitch, count, crop_width):
     references = [normalized_crop(Image.open(ROOT / "glyphs" / f"{letter}.png"), reference=True)
                   for letter in LETTERS]
     line = Image.open(ROOT / "tests/assets/underthepalemoonweliveandloveasone.png").convert("RGB")
     queries = []
     for index in range(count):
         left = round(start + index * pitch)
-        right = round(start + (index + 1) * pitch)
+        right = round(start + index * pitch + crop_width)
         queries.append(normalized_crop(line.crop((left, 0, right, line.height))))
     return references, queries
 
@@ -92,13 +92,14 @@ def main():
     parser.add_argument("--model", default=MODEL, help="Hugging Face model ID or local model directory")
     parser.add_argument("--start", type=float, default=24, help="First slot's left edge in the test image")
     parser.add_argument("--pitch", type=float, default=23.25, help="Slot width in test-image pixels")
+    parser.add_argument("--crop-width", type=float, default=42, help="Query width, including glyph overlap")
     parser.add_argument("--count", type=int, default=len(EXPECTED))
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--preprocess-only", action="store_true")
     parser.add_argument("--preview", type=Path, default=ROOT / "tmp" / "dino-crops.png")
     args = parser.parse_args()
 
-    references, queries = load_crops(args.start, args.pitch, args.count)
+    references, queries = load_crops(args.start, args.pitch, args.count, args.crop_width)
     save_preview(references, queries, args.preview)
     if args.preprocess_only:
         return
@@ -106,7 +107,7 @@ def main():
         embeddings = embed(references + queries, args.model, args.batch_size)
     except OSError as error:
         if "gated repo" in str(error).lower():
-            print(f"DINOv3 checkpoint access required: https://huggingface.co/{MODEL}", file=sys.stderr)
+            print(f"DINOv3 checkpoint access required: https://huggingface.co/{args.model}", file=sys.stderr)
             print("Accept the model terms and log in to Hugging Face on this machine, then rerun.", file=sys.stderr)
             sys.exit(2)
         raise

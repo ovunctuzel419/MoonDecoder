@@ -1,13 +1,17 @@
 # Moon Decoder
 
-Experimental, browser-only alien glyph scanner. The video and captured line remain on the device.
+Live phone-camera scanner for a fixed alien glyph alphabet. The older [GitHub Pages app](https://ovunctuzel419.github.io/MoonDecoder/) runs a browser-only prototype. The local version in `local-app/` streams cropped strips to a DINOv3 server on this PC.
 
-Open the [GitHub Pages app](https://ovunctuzel419.github.io/MoonDecoder/) on a phone and allow camera access. The rear camera starts automatically. Fit one horizontal row of glyphs into the boxes, with one character per box, adjust the box count if needed, and tap **Scan line**.
+## Local phone scanner
 
-For a desktop-only local preview, run `node server.js` and open `http://localhost:3000`. Phone browsers need an HTTPS origin for camera access; a plain HTTP LAN address will show a clear message instead.
+The phone page starts the rear camera automatically and shows five alignment boxes by default. It sends the boxed strip about twice a second while the page is visible. Use the `−` and `+` buttons to match the number of glyphs. The PC server uses pixel-template matching for clear crops and DINOv3 ViT-S for ambiguous ones. It does not save the camera image.
 
-The first decoder compares overlapping triples of the glyphs in `dist/glyphs` and chooses a full character sequence. It is an experimental prototype: on `tests/assets/underthepalemoonweliveandloveasone.png`, it finds 34 positions but misreads several letters. GitHub Actions publishes `dist` on pushes to `main`.
+Run the server with `..\Casino\.venv\Scripts\python.exe dino_server.py`. It binds to `127.0.0.1:8765`. Run `tools\cloudflared.exe tunnel --no-autoupdate --url http://127.0.0.1:8765` for phone HTTPS access. The tunnel passes cropped images through Cloudflare. Its URL is temporary and changes after a restart. The current URL is saved locally in ignored `tmp/phone-url.txt`.
 
-## DINOv3 evaluation
+The server and tunnel currently run as hidden background processes, with PIDs in `tmp/dino-server.pid` and `tmp/cloudflared.pid`. They continue while this PC is on, but do not restart automatically after a reboot.
 
-`scripts/dino_probe.py` uses the CUDA PyTorch environment at `../Casino/.venv` to compare DINOv3 ViT-S embeddings of the 26 reference glyphs against fixed slots from the test line. It exits successfully only if every character matches the expected sentence. `--preprocess-only` saves a crop preview without loading the model. The model's [official checkpoint](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m) requires accepted access and a Hugging Face login. Transformers dependencies are installed into the ignored `.deps` directory, leaving the Casino environment unchanged. This is an offline evaluation harness; the phone app still uses the older matcher until a replacement passes the test.
+An aligned synthetic five-character strip made from `glyphs/` decoded `HELLO` correctly through the tunnel in 125 ms of server processing. Phone camera accuracy remains unverified. The saved 34-character test image still fails badly, so longer lines need more work.
+
+## Model evaluation
+
+`scripts/dino_probe.py` compares reference glyphs against fixed slots in the saved test image. It exits successfully only if every character matches the expected sentence. `--preprocess-only` saves a crop preview without loading the model. It defaults to the public [timm DINOv3 ViT-S checkpoint](https://huggingface.co/timm/vit_small_patch16_dinov3.lvd1689m); Meta's [original checkpoint](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m) can be selected with `--model` after access approval. Transformers and timm dependencies are installed in ignored `.deps`, leaving the Casino environment unchanged. Isolated DINO glyph similarity read only 3 of 34 positions in the saved test; a sweep of 90 crop alignments reached at most 4 of 34.

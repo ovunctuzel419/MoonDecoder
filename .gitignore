@@ -6,3 +6,4 @@ upload-site.cmd
 .deps/
 tmp/
 __pycache__/
+tools/*.exe
