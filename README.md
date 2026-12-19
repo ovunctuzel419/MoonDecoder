@@ -10,6 +10,8 @@ Run the server with `..\Casino\.venv\Scripts\python.exe dino_server.py`. It bind
 
 The server and tunnel currently run as hidden background processes, with PIDs in `tmp/dino-server.pid` and `tmp/cloudflared.pid`. They continue while this PC is on, but do not restart automatically after a reboot.
 
+Open `http://127.0.0.1:8766` on this PC for the live debug dashboard. It shows the most recent strip, each raw and normalized character crop, and the top five matches from DINOv3 and the pixel matcher. The dashboard keeps the latest frame in memory only and is not exposed through the Cloudflare tunnel. It updates while the phone page is visible and streaming.
+
 An aligned synthetic five-character strip made from `glyphs/` decoded `HELLO` correctly through the tunnel in 125 ms of server processing. Phone camera accuracy remains unverified. The saved 34-character test image still fails badly, so longer lines need more work.
 
 ## Model evaluation

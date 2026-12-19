@@ -1,6 +1,7 @@
 """Local DINOv3 OCR server. Serve the phone app and decode its cropped line frames."""
 
 import argparse
+import base64
 import io
 import json
 import mimetypes
@@ -27,6 +28,12 @@ WIDTH = 851
 MAX_UPLOAD = 2_000_000
 
 
+def image_url(image):
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
 class Decoder:
     def __init__(self):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -38,6 +45,7 @@ class Decoder:
                       for letter in LETTERS]
         self.reference_masks = np.stack([self.mask(image) for image in references])
         self.reference_vectors = self.embed(references)
+        self.debug_state = {"updated_at": None, "model": MODEL_NAME, "device": self.device}
         print("DINOv3 ready", flush=True)
 
     @staticmethod
@@ -60,15 +68,19 @@ class Decoder:
             raise ValueError("Box count must be between 3 and 50")
         pitch = WIDTH * 0.95 / count
         start = WIDTH * 0.025
+        raw_crops = []
         crops = []
         for index in range(count):
             left = round(start + index * pitch)
             right = round(left + pitch)
-            crops.append(normalized_crop(line.crop((left, 0, right, line.height))))
+            raw = line.crop((left, 0, right, line.height))
+            raw_crops.append(raw)
+            crops.append(normalized_crop(raw))
         vectors = self.embed(crops)
         scores = vectors @ self.reference_vectors.T
         pixel_scores = np.stack([(self.reference_masks == self.mask(crop)).mean(axis=(1, 2))
                                  for crop in crops])
+        ink = [round(float(self.mask(crop).mean()), 3) for crop in crops]
         best = []
         methods = []
         for i, row in enumerate(pixel_scores):
@@ -79,16 +91,42 @@ class Decoder:
             else:
                 best.append(int(scores[i].argmax()))
                 methods.append("dino")
-        return {
+        result = {
             "text": "".join(LETTERS[index] for index in best),
             "scores": [round(float(pixel_scores[i, index] if methods[i] == "pixel" else scores[i, index]), 4)
                        for i, index in enumerate(best)],
             "methods": methods,
+            "ink": ink,
+            "pixel_best": [round(float(row.max()), 3) for row in pixel_scores],
             "model": MODEL_NAME,
         }
+        self.debug_state = {
+            "updated_at": time.time(),
+            "model": MODEL_NAME,
+            "device": self.device,
+            "strip": image_url(line),
+            "text": result["text"],
+            "slots": [
+                {
+                    "index": i + 1,
+                    "selected": LETTERS[best[i]],
+                    "method": methods[i],
+                    "ink": ink[i],
+                    "raw": image_url(raw_crops[i]),
+                    "normalized": image_url(crops[i].resize((112, 112))),
+                    "dino": [{"letter": LETTERS[j], "score": round(float(scores[i, j]), 4)}
+                             for j in scores[i].argsort(descending=True)[:5].tolist()],
+                    "pixel": [{"letter": LETTERS[j], "score": round(float(pixel_scores[i, j]), 4)}
+                              for j in np.argsort(pixel_scores[i])[-5:][::-1]],
+                }
+                for i in range(count)
+            ],
+        }
+        return result
 
 
 class Handler(BaseHTTPRequestHandler):
+    last_debug = 0.0
     def cors(self):
         if self.headers.get("Origin") == "https://ovunctuzel419.github.io":
             self.send_header("Access-Control-Allow-Origin", "https://ovunctuzel419.github.io")
@@ -142,6 +180,10 @@ class Handler(BaseHTTPRequestHandler):
             started = time.monotonic()
             result = self.server.decoder.decode(image, count)
             result["milliseconds"] = round((time.monotonic() - started) * 1000)
+            if time.monotonic() - Handler.last_debug > 5:
+                print(f"Live: count={count} text={result['text']} methods={result['methods']} "
+                      f"ink={result['ink']} pixel={result['pixel_best']}", flush=True)
+                Handler.last_debug = time.monotonic()
             self.send_json(200, result)
         except (OSError, ValueError) as error:
             self.send_json(400, {"error": str(error)})
@@ -150,12 +192,36 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(500, {"error": "Decoder failed"})
 
 
+class DebugHandler(Handler):
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == "/api/debug":
+            return self.send_json(200, self.server.decoder.debug_state)
+        if path != "/":
+            return self.send_json(404, {"error": "Not found"})
+        body = (ROOT / "debug.html").read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        self.send_json(405, {"error": "Read-only dashboard"})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--debug-port", type=int, default=8766)
     args = parser.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.decoder = Decoder()
+    debug_server = ThreadingHTTPServer(("127.0.0.1", args.debug_port), DebugHandler)
+    debug_server.decoder = server.decoder
+    threading.Thread(target=debug_server.serve_forever, daemon=True).start()
+    print(f"Debug dashboard http://127.0.0.1:{args.debug_port}", flush=True)
     print(f"Serving http://127.0.0.1:{args.port}", flush=True)
     server.serve_forever()
 

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moon Decoder · Live Debug</title>
+  <style>
+    :root{font:14px system-ui,sans-serif;color:#e9e9f0;background:#101018}
+    *{box-sizing:border-box}body{margin:0;padding:20px;max-width:1500px;margin-inline:auto}
+    header{display:flex;align-items:baseline;justify-content:space-between;gap:15px;flex-wrap:wrap}
+    h1{font-size:24px;margin:0 0 8px}.muted{color:#a8a8ba}#status{margin:0 0 16px}
+    .panel,.card{background:#1c1c29;border:1px solid #373747;border-radius:10px;padding:14px}
+    .strip{width:100%;max-height:300px;object-fit:contain;image-rendering:pixelated;background:#292936}
+    .summary{font:600 27px ui-monospace,monospace;letter-spacing:.08em;color:#bafa78;margin:12px 0}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:16px}
+    .card h2{font-size:16px;margin:0 0 10px}.images{display:grid;grid-template-columns:1fr 112px;gap:10px;align-items:center}
+    .images img{width:100%;max-height:145px;object-fit:contain;background:#fff;image-rendering:pixelated}
+    .images img.normalized{height:112px}
+    .matches{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+    .matches h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#a8a8ba;margin:0 0 5px}
+    ol{padding-left:24px;margin:0;font:13px ui-monospace,monospace}li{padding:2px 0}li:first-child{color:#bafa78;font-weight:700}
+    .small{font:12px ui-monospace,monospace;color:#a8a8ba;margin:6px 0 0}
+  </style>
+</head>
+<body>
+  <header><h1>Moon Decoder · Live Debug</h1><span id="device" class="muted"></span></header>
+  <p id="status" class="muted">Waiting for incoming camera crops…</p>
+  <section class="panel">
+    <img id="strip" class="strip" alt="Latest camera strip" hidden>
+    <div id="text" class="summary"></div>
+    <div id="count" class="muted"></div>
+  </section>
+  <div id="slots" class="grid"></div>
+  <script>
+    const status = document.querySelector('#status');
+    const device = document.querySelector('#device');
+    const strip = document.querySelector('#strip');
+    const text = document.querySelector('#text');
+    const count = document.querySelector('#count');
+    const slots = document.querySelector('#slots');
+    let lastFrame = null;
+    let busy = false;
+
+    function make(tag, className, content) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (content != null) element.textContent = content;
+      return element;
+    }
+    function ranking(title, entries) {
+      const group = make('div');
+      group.append(make('h3', '', title));
+      const list = make('ol');
+      for (const entry of entries) list.append(make('li', '', `${entry.letter}  ${entry.score.toFixed(4)}`));
+      group.append(list);
+      return group;
+    }
+    function render(frame) {
+      strip.src = frame.strip;
+      strip.hidden = false;
+      text.textContent = frame.text;
+      count.textContent = `${frame.slots.length} boxes · raw camera crop above`;
+      const cards = frame.slots.map(slot => {
+        const card = make('section', 'card');
+        card.append(make('h2', '', `Box ${slot.index}: ${slot.selected} · ${slot.method}`));
+        const images = make('div', 'images');
+        const raw = make('img'); raw.src = slot.raw; raw.alt = `Raw crop ${slot.index}`;
+        const normalized = make('img', 'normalized'); normalized.src = slot.normalized;
+        normalized.alt = `Normalized crop ${slot.index}`;
+        images.append(raw, normalized);
+        card.append(images);
+        card.append(make('p', 'small', `Normalized ink: ${(slot.ink * 100).toFixed(1)}%`));
+        const matches = make('div', 'matches');
+        matches.append(ranking('DINOv3 top 5', slot.dino), ranking('Pixel top 5', slot.pixel));
+        card.append(matches);
+        return card;
+      });
+      slots.replaceChildren(...cards);
+    }
+    async function refresh() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const response = await fetch('/api/debug', {cache: 'no-store'});
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const frame = await response.json();
+        device.textContent = `${frame.model} · ${frame.device}`;
+        if (!frame.updated_at) {
+          status.textContent = 'Waiting for incoming camera crops…';
+          return;
+        }
+        const age = Math.max(0, Math.round(Date.now() / 1000 - frame.updated_at));
+        status.textContent = age < 3 ? 'Receiving live crops' : `Last crop ${age} seconds ago`;
+        if (frame.updated_at !== lastFrame) {
+          render(frame);
+          lastFrame = frame.updated_at;
+        }
+      } catch (error) {
+        status.textContent = `Dashboard disconnected: ${error.message}`;
+      } finally {
+        busy = false;
+      }
+    }
+    refresh();
+    setInterval(refresh, 500);
+  </script>
+</body>
+</html>
