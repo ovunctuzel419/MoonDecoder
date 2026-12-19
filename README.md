@@ -1,12 +1,12 @@
 # Moon Decoder
 
-Live phone-camera scanner for a fixed alien glyph alphabet. The older [GitHub Pages app](https://ovunctuzel419.github.io/MoonDecoder/) runs a browser-only prototype. The local version in `local-app/` streams cropped strips to a DINOv3 server on this PC.
+Live phone-camera scanner for a fixed alien glyph alphabet. The [GitHub Pages app](https://ovunctuzel419.github.io/MoonDecoder/) and the local version in `local-app/` stream cropped strips to a DINOv3 server on this PC.
 
 ## Local phone scanner
 
 The phone page starts the rear camera automatically and shows five alignment boxes by default. It sends the boxed strip about twice a second while the page is visible. Use the `−` and `+` buttons to match the number of glyphs. The PC server uses pixel-template matching for clear crops and DINOv3 ViT-S for ambiguous ones. It does not save the camera image.
 
-Run the server with `..\Casino\.venv\Scripts\python.exe dino_server.py`. It binds to `127.0.0.1:8765`. Run `tools\cloudflared.exe tunnel --no-autoupdate --url http://127.0.0.1:8765` for phone HTTPS access. The tunnel passes cropped images through Cloudflare. Its URL is temporary and changes after a restart. The current URL is saved locally in ignored `tmp/phone-url.txt`.
+Run the server with `..\Casino\.venv\Scripts\python.exe dino_server.py`. It binds to `127.0.0.1:8765`. Run `tools\cloudflared.exe tunnel --no-autoupdate --url http://127.0.0.1:8765` for phone HTTPS access. The tunnel passes cropped images through Cloudflare. Its URL is temporary and changes after a restart. The current URL is saved locally in ignored `tmp/phone-url.txt`. The GitHub Pages client currently contains that temporary URL in `dist/app.js`, so it must be updated and redeployed after a tunnel restart. The site needs this PC and tunnel running to decode.
 
 The server and tunnel currently run as hidden background processes, with PIDs in `tmp/dino-server.pid` and `tmp/cloudflared.pid`. They continue while this PC is on, but do not restart automatically after a reboot.
 

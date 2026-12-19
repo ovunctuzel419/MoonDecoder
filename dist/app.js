@@ -1,12 +1,9 @@
-import { prepareGlyphs, decodeLine, makeInkMask } from './ocr-core.mjs';
-
 const video = document.querySelector('#camera');
 const frame = document.querySelector('#camera-frame');
 const placeholder = document.querySelector('#placeholder');
 const status = document.querySelector('#status');
 const liveLabel = document.querySelector('#live-label');
 const retryButton = document.querySelector('#retry-camera');
-const scanButton = document.querySelector('#scan-line');
 const slotRow = document.querySelector('#slot-row');
 const slotCountLabel = document.querySelector('#slot-count');
 const fewerButton = document.querySelector('#fewer-slots');
@@ -16,12 +13,19 @@ const ocrOutput = document.querySelector('#ocr-output');
 const ocrNote = document.querySelector('#ocr-note');
 
 const CAPTURE_WIDTH = 851;
-const CAPTURE_HEIGHT = 67;
-const SLOT_MARGIN = 0.025;
-let slotCount = 34;
+const API_BASE = location.hostname === 'ovunctuzel419.github.io'
+  ? 'https://magazine-ecology-plain-reserve.trycloudflare.com' : '';
+const captureHeight = () => Math.min(300, Math.max(67, Math.round(67 * 34 / slotCount)));
+let slotCount = 5;
 let stream = null;
 let requestId = 0;
-let glyphsPromise = null;
+let sending = false;
+
+function positionSlots() {
+  const height = frame.clientWidth * captureHeight() / CAPTURE_WIDTH;
+  slotRow.style.height = `${height}px`;
+  slotRow.style.top = `${frame.clientHeight * 0.62 - height * 0.87}px`;
+}
 
 function updateSlots() {
   slotCountLabel.textContent = slotCount;
@@ -36,64 +40,39 @@ function updateSlots() {
   positionSlots();
 }
 
-function positionSlots() {
-  const bandHeight = frame.clientWidth * CAPTURE_HEIGHT / CAPTURE_WIDTH;
-  slotRow.style.height = `${bandHeight}px`;
-  slotRow.style.top = `${frame.clientHeight * 0.62 - bandHeight * 0.87}px`;
+function captureStrip() {
+  const rect = video.getBoundingClientRect();
+  const scale = Math.max(rect.width / video.videoWidth, rect.height / video.videoHeight);
+  const visibleWidth = rect.width / scale;
+  const visibleLeft = (video.videoWidth - visibleWidth) / 2;
+  const visibleTop = (video.videoHeight - rect.height / scale) / 2;
+  const bandHeight = visibleWidth * captureHeight() / CAPTURE_WIDTH;
+  const guideY = visibleTop + rect.height * 0.62 / scale;
+  const bandTop = Math.max(0, Math.min(video.videoHeight - bandHeight, guideY - bandHeight * 0.87));
+  const context = scanPreview.getContext('2d');
+  scanPreview.height = captureHeight();
+  context.drawImage(video, visibleLeft, bandTop, visibleWidth, bandHeight, 0, 0, CAPTURE_WIDTH, scanPreview.height);
+  return new Promise(resolve => scanPreview.toBlob(resolve, 'image/png'));
 }
 
-async function loadGlyphs() {
-  if (!glyphsPromise) glyphsPromise = (async () => {
-    const images = {};
-    await Promise.all([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map(async letter => {
-      const image = new Image();
-      image.src = `./glyphs/${letter}.png`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      context.drawImage(image, 0, 0);
-      images[letter] = context.getImageData(0, 0, canvas.width, canvas.height);
-    }));
-    return prepareGlyphs(images);
-  })();
-  return glyphsPromise;
-}
-
-async function scanLine() {
-  if (!stream || !video.videoWidth || !video.videoHeight) return;
-  scanButton.disabled = true;
-  ocrOutput.textContent = 'Reading…';
-  ocrNote.textContent = '';
-  await new Promise(resolve => requestAnimationFrame(resolve));
+async function sendCrop() {
+  if (sending || !stream || !video.videoWidth || document.hidden) return;
+  sending = true;
   try {
-    const rect = video.getBoundingClientRect();
-    const scale = Math.max(rect.width / video.videoWidth, rect.height / video.videoHeight);
-    const visibleWidth = rect.width / scale;
-    const visibleLeft = (video.videoWidth - visibleWidth) / 2;
-    const visibleTop = (video.videoHeight - rect.height / scale) / 2;
-    const bandHeight = visibleWidth * CAPTURE_HEIGHT / CAPTURE_WIDTH;
-    const guideY = visibleTop + rect.height * 0.62 / scale;
-    const bandTop = Math.max(0, Math.min(video.videoHeight - bandHeight, guideY - bandHeight * 0.87));
-    const context = scanPreview.getContext('2d', { willReadFrequently: true });
-    context.drawImage(video, visibleLeft, bandTop, visibleWidth, bandHeight, 0, 0, CAPTURE_WIDTH, CAPTURE_HEIGHT);
-    const image = context.getImageData(0, 0, CAPTURE_WIDTH, CAPTURE_HEIGHT);
-    const glyphs = await loadGlyphs();
-    const ink = makeInkMask(image, 'green');
-    const pitch = CAPTURE_WIDTH * (1 - SLOT_MARGIN * 2) / slotCount;
-    const startX = CAPTURE_WIDTH * SLOT_MARGIN + pitch / 2;
-    const result = decodeLine(image, glyphs, {
-      mode: 'green', pitch, startX, count: slotCount,
-      baselineY: ink.bounds ? ink.bounds.maxY + 1 : undefined
+    const crop = await captureStrip();
+    if (!crop) throw new Error('Could not capture the camera line.');
+    const response = await fetch(`${API_BASE}/api/decode?count=${slotCount}`, {
+      method: 'POST', body: crop, headers: { 'Content-Type': 'image/png' }
     });
-    ocrOutput.textContent = result.text || 'No glyphs found';
-    ocrNote.textContent = result.text ? '' : result.message;
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `Server error ${response.status}`);
+    ocrOutput.textContent = result.text;
+    ocrNote.textContent = `Updated in ${(result.milliseconds / 1000).toFixed(1)} seconds`;
+    status.textContent = 'Streaming aligned crops to the PC.';
   } catch (error) {
-    ocrOutput.textContent = 'Could not scan this line';
-    ocrNote.textContent = error.message || String(error);
+    status.textContent = `Decoder unavailable: ${error.message || error}`;
   } finally {
-    scanButton.disabled = !stream;
+    sending = false;
   }
 }
 
@@ -103,9 +82,18 @@ function stopCamera() {
   stream = null;
   video.srcObject = null;
   video.classList.remove('ready');
-  scanButton.disabled = true;
   liveLabel.textContent = 'OFFLINE';
   liveLabel.classList.remove('on');
+}
+
+function showLive() {
+  video.classList.add('ready');
+  placeholder.classList.add('hidden');
+  retryButton.hidden = true;
+  liveLabel.textContent = 'LIVE';
+  liveLabel.classList.add('on');
+  status.textContent = 'Streaming aligned crops to the PC.';
+  sendCrop();
 }
 
 async function startCamera() {
@@ -114,11 +102,9 @@ async function startCamera() {
   retryButton.hidden = true;
   placeholder.textContent = 'Opening camera…';
   placeholder.classList.remove('hidden');
-  status.textContent = 'Allow camera access when prompted.';
   const fallbackTimer = setTimeout(() => {
     if (currentRequest !== requestId || video.classList.contains('ready')) return;
     placeholder.textContent = 'Tap below to open the camera';
-    status.textContent = 'The automatic camera request is taking too long.';
     retryButton.textContent = 'Open camera';
     retryButton.hidden = false;
   }, 3500);
@@ -127,8 +113,7 @@ async function startCamera() {
       throw new Error('Camera access requires HTTPS and a supported browser.');
     }
     const nextStream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: { ideal: 'environment' } }
+      audio: false, video: { facingMode: { ideal: 'environment' } }
     });
     if (currentRequest !== requestId) {
       nextStream.getTracks().forEach(track => track.stop());
@@ -138,12 +123,7 @@ async function startCamera() {
     video.srcObject = stream;
     await video.play();
     clearTimeout(fallbackTimer);
-    video.classList.add('ready');
-    placeholder.classList.add('hidden');
-    scanButton.disabled = false;
-    liveLabel.textContent = 'LIVE';
-    liveLabel.classList.add('on');
-    status.textContent = 'Align one character per box, then scan.';
+    showLive();
     nextStream.getVideoTracks()[0]?.addEventListener('ended', () => {
       if (stream === nextStream) {
         stopCamera();
@@ -157,7 +137,7 @@ async function startCamera() {
     if (currentRequest !== requestId) return;
     stopCamera();
     const messages = {
-      NotAllowedError: 'Camera access was denied. Allow it in your browser settings, then retry.',
+      NotAllowedError: 'Camera access was denied. Allow it in browser settings, then retry.',
       NotFoundError: 'No camera was found on this device.',
       NotReadableError: 'The camera is busy in another app.'
     };
@@ -170,21 +150,10 @@ async function startCamera() {
 
 fewerButton.addEventListener('click', () => { slotCount = Math.max(3, slotCount - 1); updateSlots(); });
 moreButton.addEventListener('click', () => { slotCount = Math.min(50, slotCount + 1); updateSlots(); });
-scanButton.addEventListener('click', scanLine);
 retryButton.addEventListener('click', async () => {
   if (!stream) return startCamera();
-  try {
-    await video.play();
-    video.classList.add('ready');
-    placeholder.classList.add('hidden');
-    retryButton.hidden = true;
-    scanButton.disabled = false;
-    liveLabel.textContent = 'LIVE';
-    liveLabel.classList.add('on');
-    status.textContent = 'Align one character per box, then scan.';
-  } catch (error) {
-    status.textContent = error.message || 'Could not play the camera feed.';
-  }
+  try { await video.play(); showLive(); }
+  catch (error) { status.textContent = error.message || 'Could not play the camera feed.'; }
 });
 window.addEventListener('pagehide', stopCamera);
 window.addEventListener('pageshow', event => { if (event.persisted) startCamera(); });
@@ -192,3 +161,4 @@ updateSlots();
 startCamera();
 if ('ResizeObserver' in window) new ResizeObserver(positionSlots).observe(frame);
 else window.addEventListener('resize', positionSlots);
+setInterval(sendCrop, 500);

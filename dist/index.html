@@ -7,7 +7,7 @@
     <meta name="description" content="Live camera scanner for alien glyphs." />
     <title>Moon Decoder</title>
     <link rel="stylesheet" href="./style.css?v=3" />
-    <script type="module" src="./app.js?v=3"></script>
+    <script type="module" src="./app.js?v=5"></script>
   </head>
   <body>
     <main class="app">
@@ -29,15 +29,14 @@
         <div class="controls">
           <div class="slot-control" aria-label="Number of character boxes">
             <button type="button" id="fewer-slots" aria-label="Fewer boxes">−</button>
-            <span><strong id="slot-count">34</strong> boxes</span>
+            <span><strong id="slot-count">5</strong> boxes</span>
             <button type="button" id="more-slots" aria-label="More boxes">+</button>
           </div>
-          <button type="button" class="button scan-button" id="scan-line" disabled>Scan line</button>
         </div>
         <output id="ocr-output" aria-live="polite">Point the camera at a line of glyphs.</output>
         <p class="note" id="ocr-note"></p>
       </section>
-      <canvas id="scan-preview" width="851" height="67" hidden></canvas>
+      <canvas id="scan-preview" width="851" height="300" hidden></canvas>
     </main>
   </body>
 </html>
